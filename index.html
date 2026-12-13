@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>保險風險共擔與大數法則模擬器</title>
+<style>
+:root{--bg:#0f172a;--card:#1e293b;--ink:#e2e8f0;--mut:#94a3b8;--acc:#38bdf8;--acc2:#f59e0b;--bad:#f87171;--ok:#34d399;--line:#334155}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;background:var(--bg);color:var(--ink);line-height:1.55}
+header{padding:20px 16px 8px;max-width:1060px;margin:auto}
+h1{font-size:1.55rem;margin:0 0 6px}
+.sub{color:var(--mut);margin:0}
+main{max-width:1060px;margin:auto;padding:12px 16px 32px;display:grid;gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.card h2{font-size:1.08rem;margin:0 0 10px}
+.warn{border:1px solid var(--acc2);background:rgba(245,158,11,.12);border-radius:12px;padding:12px 14px;font-size:.95rem}
+.warn b{color:var(--acc2)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px 20px}
+label.ctl{display:block;font-size:.9rem;color:var(--mut)}
+label.ctl output{float:right;color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--acc);margin:6px 0 2px}
+input[type=number]{width:110px;background:#0b1220;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+button{background:#0b1220;color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:8px 14px;cursor:pointer;font-size:.92rem}
+button:hover{border-color:var(--acc)}
+button.primary{background:var(--acc);color:#082f49;border-color:var(--acc);font-weight:700}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.stat{background:#0b1220;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.stat .k{font-size:.8rem;color:var(--mut)}
+.stat .v{font-size:1.22rem;font-weight:700;font-variant-numeric:tabular-nums}
+.stat .d{font-size:.78rem;color:var(--mut)}
+canvas{width:100%;height:auto;display:block;background:#0b1220;border:1px solid var(--line);border-radius:12px}
+.legend{font-size:.85rem;color:var(--mut);margin-top:8px}
+.legend .sw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin:0 4px 0 10px}
+table{width:100%;border-collapse:collapse;font-size:.92rem;font-variant-numeric:tabular-nums}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--mut);font-weight:600}
+.note{font-size:.88rem;color:var(--mut)}
+footer{max-width:1060px;margin:auto;padding:0 16px 40px;color:var(--mut);font-size:.85rem}
+code{background:#0b1220;padding:1px 5px;border-radius:5px}
+@media(max-width:560px){h1{font-size:1.3rem}.stat .v{font-size:1.05rem}}
+</style>
+</head>
+<body>
+<header>
+<h1>🛡️ 保險風險共擔與大數法則模擬器</h1>
+<p class="sub">一個人出事是災難，一萬個人分攤只是統計。調整保戶人數、理賠機率與金額分布，看平均理賠成本如何收斂、保費附加與準備金如何決定保險公司的「破產機率」。</p>
+</header>
+<main>
+<div class="warn"><b>⚠️ 非投資建議・教學模擬：</b>本頁所有數字皆為<b>模擬／示意資料</b>，由你設定的參數即時產生，不代表任何真實保險商品、費率或公司財務狀況。本內容僅供教育與資訊用途，<b>不構成投資、保險購買或財務建議</b>；投保前請詳閱保單條款並諮詢合格專業人士。</div>
+
+<section class="card">
+<h2>🎛️ 參數設定</h2>
+<div class="grid">
+<label class="ctl">保戶人數 N（對數刻度）<output id="oN"></output>
+<input type="range" id="inN" min="0" max="100" step="1" value="60"></label>
+<label class="ctl">每人每年理賠機率 p<output id="oP"></output>
+<input type="range" id="inP" min="0.1" max="40" step="0.1" value="5"></label>
+<label class="ctl">理賠金額中位數（元）<output id="oMed"></output>
+<input type="range" id="inMed" min="1000" max="500000" step="1000" value="50000"></label>
+<label class="ctl">金額分布離散度 σ（對數常態）<output id="oSig"></output>
+<input type="range" id="inSig" min="0" max="2" step="0.05" value="1"></label>
+<label class="ctl">保費附加率 loading<output id="oLoad"></output>
+<input type="range" id="inLoad" min="0" max="100" step="1" value="20"></label>
+<label class="ctl">每人準備金（元）<output id="oRes"></output>
+<input type="range" id="inRes" min="0" max="20000" step="100" value="2000"></label>
+<label class="ctl">共同衝擊機率（相關性風險）<output id="oShock"></output>
+<input type="range" id="inShock" min="0" max="20" step="0.5" value="0"></label>
+<label class="ctl">模擬次數（每個情境重複幾年）<output id="oTrials"></output>
+<input type="range" id="inTrials" min="200" max="5000" step="200" value="2000"></label>
+</div>
+<div class="btns">
+<button class="primary" id="runBtn">▶ 重新模擬</button>
+<button data-preset="car">🚗 車險（低機率）</button>
+<button data-preset="health">🏥 健康險（高頻小額）</button>
+<button data-preset="cat">🌪️ 巨災險（厚尾＋相關）</button>
+<label class="note" style="align-self:center">隨機種子 <input type="number" id="inSeed" value="42"></label>
+</div>
+<p class="note">模型：每位保戶每年以機率 p 發生一次理賠，金額服從對數常態分布（中位數與 σ 如上）。「共同衝擊」開啟時，每年有該機率發生全體事件（如颱風、疫情），當年所有人的理賠機率變成 8 倍——用來示範相關性如何破壞大數法則。相同種子＋相同參數會得到完全相同的結果。</p>
+</section>
+
+<section class="card">
+<h2>💰 保費與風險指標（理論值）</h2>
+<div class="stats">
+<div class="stat"><div class="k">純保費（期望理賠/人）</div><div class="v" id="stPure">–</div><div class="d">p × E[理賠金額]</div></div>
+<div class="stat"><div class="k">實際保費（含附加）</div><div class="v" id="stPrem">–</div><div class="d" id="stPremD"></div></div>
+<div class="stat"><div class="k">單人理賠標準差</div><div class="v" id="stSd1">–</div><div class="d">一個人自己承擔的波動</div></div>
+<div class="stat"><div class="k">平均成本標準差（理論）</div><div class="v" id="stSdAvg">–</div><div class="d">σ/√N，大數法則的核心</div></div>
+<div class="stat"><div class="k">平均成本標準差（模擬）</div><div class="v" id="stSdSim">–</div><div class="d" id="stSdSimD"></div></div>
+<div class="stat"><div class="k">破產機率（模擬）</div><div class="v" id="stRuin">–</div><div class="d">總理賠 &gt; 總保費＋準備金</div></div>
+</div>
+</section>
+
+<section class="card">
+<h2>📊 每人平均理賠成本的分布（模擬）</h2>
+<canvas id="histCv" width="980" height="340"></canvas>
+<div class="legend">直條＝模擬年份的平均成本分布<span class="sw" style="background:#38bdf8"></span>平均成本<span class="sw" style="background:#f59e0b"></span>純保費（期望值）<span class="sw" style="background:#f87171"></span>保費＋每人準備金（超過即破產）</div>
+<p class="note" id="histNote"></p>
+</section>
+
+<section class="card">
+<h2>📉 大數法則：N 越大，平均成本越可預測</h2>
+<canvas id="convCv" width="980" height="320"></canvas>
+<div class="legend"><span class="sw" style="background:#38bdf8"></span>理論標準差 σ/√N<span class="sw" style="background:#34d399"></span>模擬標準差（各 N 重複模擬）<span class="sw" style="background:#f59e0b"></span>目前的 N</div>
+<p class="note">注意縱軸為對數刻度：N 增加 100 倍，波動只降為 1/10（√100）。這就是為什麼保險公司需要「夠大」的風險池，也為什麼小池子必須收更高的附加保費或持有更多準備金。</p>
+</section>
+
+<section class="card">
+<h2>💥 破產機率 vs 保戶人數與準備金</h2>
+<canvas id="ruinCv" width="980" height="320"></canvas>
+<div class="legend"><span class="sw" style="background:#f87171"></span>模擬破產機率（目前準備金）<span class="sw" style="background:#94a3b8"></span>常態近似（理論，假設獨立）<span class="sw" style="background:#f59e0b"></span>目前的 N</div>
+<div style="overflow-x:auto;margin-top:12px">
+<table id="ruinTable"><thead><tr><th>保戶人數 N</th><th>平均成本標準差（理論）</th><th>破產機率（模擬）</th><th>破產機率（常態近似）</th></tr></thead><tbody></tbody></table>
+</div>
+<p class="note">破產定義（簡化版）：某一年總理賠超過「總保費收入＋期初準備金」。真實保險公司的清償能力監理（如 RBC、IFRS 17、再保險安排）遠比此複雜；此處僅示意「池子越大、準備金越厚、附加越高 → 破產機率越低」的方向性關係。開啟共同衝擊後，模擬破產機率會明顯高於常態近似——因為近似公式假設所有人獨立，而巨災恰恰不是。</p>
+</section>
+
+<section class="card">
+<h2>🧠 模型簡化說明（誠實標示）</h2>
+<ul class="note" style="margin:0;padding-left:20px">
+<li>每人每年至多理賠一次、金額為對數常態；真實理賠頻率/金額分布因險種而異，且常有厚尾。</li>
+<li>預設所有保戶同質且互相獨立；真實核保會依風險分級定價，逆選擇與道德風險未納入。</li>
+<li>未計入營運費用、投資收益、再保險、稅負與多年期準備金累積；附加率是把這些打包的示意參數。</li>
+<li>共同衝擊以「當年 p 變 8 倍」粗略示意相關性，非任何真實巨災模型。</li>
+<li>所有圖表皆為種子可重現的模擬結果，屬示意資料，非精算定價依據。</li>
+</ul>
+</section>
+</main>
+<footer>
+<p><b>免責聲明：</b>本網站為非營利教育用途之互動模擬，內容僅供資訊與學習參考，不構成投資建議、保險招攬或財務規劃建議。模擬結果基於簡化假設，與任何真實保險商品之費率、理賠或公司清償能力無關。作者不對使用本頁資訊所生之任何損失負責。</p>
+<p>Risk Pooling &amp; the Law of Large Numbers — educational simulation. All data simulated.</p>
+</footer>
+<script>
+"use strict";
+/* ---------- core model (pure, seedable) ---------- */
+function mulberry32(seed){let a=seed>>>0;return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function makeNormal(rng){let spare=null;return function(){if(spare!==null){const v=spare;spare=null;return v;}let u=0,v=0,s=0;do{u=rng()*2-1;v=rng()*2-1;s=u*u+v*v;}while(s>=1||s===0);const m=Math.sqrt(-2*Math.log(s)/s);spare=v*m;return u*m;};}
+/* params: {p, median, sigma, loading, reservePer, shockP, shockMult} */
+function severityMoments(median,sigma){const mu=Math.log(median);const mean=Math.exp(mu+sigma*sigma/2);const second=Math.exp(2*mu+2*sigma*sigma);return{mean:mean,second:second,variance:second-mean*mean};}
+function claimMoments(prm){const s=severityMoments(prm.median,prm.sigma);const mean=prm.p*s.mean;const second=prm.p*s.second;return{mean:mean,second:second,variance:second-mean*mean,sd:Math.sqrt(Math.max(0,second-mean*mean))};}
+function purePremium(prm){return claimMoments(prm).mean;}
+function loadedPremium(prm){return purePremium(prm)*(1+prm.loading);}
+function sdOfAverage(N,prm){return claimMoments(prm).sd/Math.sqrt(N);}
+function normalCdf(z){const t=1/(1+0.2316419*Math.abs(z));const d=0.3989422804014327*Math.exp(-z*z/2);let p=d*t*(0.31938153+t*(-0.356563782+t*(1.781477937+t*(-1.821255978+t*1.330274429))));return z>0?1-p:p;}
+function ruinNormalApprox(N,prm){const m=claimMoments(prm);const threshold=loadedPremium(prm)+prm.reservePer;const sd=sdOfAverage(N,prm);if(sd===0)return threshold<m.mean?1:0;return 1-normalCdf((threshold-m.mean)/sd);}
+function simulatePool(N,prm,rng,normal){
+  let pEff=prm.p;
+  if(prm.shockP>0&&rng()<prm.shockP)pEff=Math.min(1,prm.p*(prm.shockMult||8));
+  const mu=Math.log(prm.median);let total=0,claims=0;
+  for(let i=0;i<N;i++){if(rng()<pEff){claims++;total+=Math.exp(mu+prm.sigma*normal());}}
+  return{total:total,avg:total/N,claims:claims,shocked:pEff!==prm.p};
+}
+function simulateAverages(N,prm,trials,seed){
+  const rng=mulberry32(seed),normal=makeNormal(rng);
+  const avgs=new Array(trials);let ruin=0;const threshold=loadedPremium(prm)+prm.reservePer;
+  for(let t=0;t<trials;t++){const r=simulatePool(N,prm,rng,normal);avgs[t]=r.avg;if(r.avg>threshold)ruin++;}
+  const mean=avgs.reduce((a,b)=>a+b,0)/trials;
+  const variance=avgs.reduce((a,b)=>a+(b-mean)*(b-mean),0)/trials;
+  const sorted=avgs.slice().sort((a,b)=>a-b);
+  const q=f=>sorted[Math.min(trials-1,Math.max(0,Math.floor(f*trials)))];
+  return{averages:avgs,mean:mean,sd:Math.sqrt(variance),ruinProb:ruin/trials,ruinCount:ruin,
+    p5:q(0.05),p50:q(0.5),p95:q(0.95),p99:q(0.99),min:sorted[0],max:sorted[trials-1],threshold:threshold};
+}
+function convergenceSeries(prm,Ns,trials,seed){
+  /* cap total work per grid point so huge N stays responsive (fewer simulated years) */
+  return Ns.map((N,i)=>{const t=Math.min(trials,Math.max(60,Math.floor(1000000/N)));
+    const r=simulateAverages(N,prm,t,seed+i*7919);
+    return{N:N,trials:t,theoreticalSd:sdOfAverage(N,prm),simSd:r.sd,simMean:r.mean,ruinProb:r.ruinProb,ruinApprox:ruinNormalApprox(N,prm)};});
+}
+const NS_GRID=[10,30,100,300,1000,3000,10000,30000,100000];
+
+/* ---------- UI ---------- */
+const $=id=>document.getElementById(id);
+const fmt$=v=>"$"+Math.round(v).toLocaleString("en-US");
+const fmtPct=(v,d)=> (v*100).toFixed(d===undefined?2:d)+"%";
+function readParams(){
+  const N=Math.round(Math.pow(10,1+($("inN").value/100)*4)); /* 10 .. 100000 */
+  return{N:N,prm:{p:+$("inP").value/100,median:+$("inMed").value,sigma:+$("inSig").value,
+    loading:+$("inLoad").value/100,reservePer:+$("inRes").value,shockP:+$("inShock").value/100,shockMult:8},
+    trials:+$("inTrials").value,seed:(+$("inSeed").value|0)||0};
+}
+function syncOutputs(){
+  const{N,prm,trials}=readParams();
+  $("oN").textContent=N.toLocaleString("en-US")+" 人";
+  $("oP").textContent=fmtPct(prm.p,1);
+  $("oMed").textContent=fmt$(prm.median);
+  $("oSig").textContent=prm.sigma.toFixed(2);
+  $("oLoad").textContent=fmtPct(prm.loading,0);
+  $("oRes").textContent=fmt$(prm.reservePer);
+  $("oShock").textContent=fmtPct(prm.shockP,1);
+  $("oTrials").textContent=trials.toLocaleString("en-US")+" 年";
+}
+function ctx2d(cv){try{return cv&&cv.getContext?cv.getContext("2d"):null;}catch(e){return null;}}
+function axes(ctx,W,H,pad){ctx.strokeStyle="#334155";ctx.fillStyle="#94a3b8";ctx.font="12px system-ui";ctx.beginPath();ctx.moveTo(pad.l,pad.t);ctx.lineTo(pad.l,H-pad.b);ctx.lineTo(W-pad.r,H-pad.b);ctx.stroke();}
+function drawHist(res,prm){
+  const cv=$("histCv"),ctx=ctx2d(cv);if(!ctx)return;
+  const W=cv.width,H=cv.height,pad={l:56,r:16,t:16,b:36};
+  ctx.clearRect(0,0,W,H);
+  const lo=0,hi=Math.max(res.p99*1.15,res.threshold*1.1,purePremium(prm)*1.6);
+  const bins=48,counts=new Array(bins).fill(0);
+  res.averages.forEach(a=>{const i=Math.min(bins-1,Math.floor((a-lo)/(hi-lo)*bins));if(i>=0)counts[i]++;});
+  const maxC=Math.max.apply(null,counts)||1;
+  const X=v=>pad.l+(v-lo)/(hi-lo)*(W-pad.l-pad.r);
+  const Y=c=>H-pad.b-(c/maxC)*(H-pad.t-pad.b);
+  axes(ctx,W,H,pad);
+  ctx.fillStyle="#38bdf8";
+  const bw=(W-pad.l-pad.r)/bins;
+  counts.forEach((c,i)=>{if(c)ctx.fillRect(pad.l+i*bw+0.5,Y(c),bw-1,H-pad.b-Y(c));});
+  const line=(v,color,label)=>{if(v>hi)return;ctx.strokeStyle=color;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(X(v),pad.t);ctx.lineTo(X(v),H-pad.b);ctx.stroke();ctx.fillStyle=color;ctx.fillText(label,X(v)+4,pad.t+12);ctx.lineWidth=1;};
+  line(purePremium(prm),"#f59e0b","純保費 "+fmt$(purePremium(prm)));
+  line(res.threshold,"#f87171","破產門檻 "+fmt$(res.threshold));
+  ctx.fillStyle="#94a3b8";
+  for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4;ctx.fillText(fmt$(v),X(v)-18,H-pad.b+18);}
+  ctx.fillText("每人平均理賠成本 →",W-170,H-6);
+}
+function drawLogChart(cvId,seriesList,currentN,yFmt){
+  const cv=$(cvId),ctx=ctx2d(cv);if(!ctx)return;
+  const W=cv.width,H=cv.height,pad={l:72,r:16,t:16,b:36};
+  ctx.clearRect(0,0,W,H);
+  const xLo=Math.log10(NS_GRID[0]),xHi=Math.log10(NS_GRID[NS_GRID.length-1]);
+  let yMin=Infinity,yMax=-Infinity;
+  seriesList.forEach(s=>s.points.forEach(pt=>{if(pt.y>0){yMin=Math.min(yMin,pt.y);yMax=Math.max(yMax,pt.y);}}));
+  if(!isFinite(yMin)){yMin=1e-4;yMax=1;}
+  yMin*=0.6;yMax*=1.7;
+  const lyLo=Math.log10(yMin),lyHi=Math.log10(yMax);
+  const X=n=>pad.l+(Math.log10(n)-xLo)/(xHi-xLo)*(W-pad.l-pad.r);
+  const Y=v=>H-pad.b-(Math.log10(Math.max(v,yMin))-lyLo)/(lyHi-lyLo)*(H-pad.t-pad.b);
+  axes(ctx,W,H,pad);
+  ctx.fillStyle="#94a3b8";
+  NS_GRID.forEach(n=>ctx.fillText(n>=1000?(n/1000)+"k":String(n),X(n)-8,H-pad.b+18));
+  ctx.fillText("保戶人數 N（對數）→",W-170,H-6);
+  for(let i=0;i<=4;i++){const v=Math.pow(10,lyLo+(lyHi-lyLo)*i/4);ctx.fillText(yFmt(v),6,Y(v)+4);
+    ctx.strokeStyle="rgba(51,65,85,.5)";ctx.beginPath();ctx.moveTo(pad.l,Y(v));ctx.lineTo(W-pad.r,Y(v));ctx.stroke();}
+  seriesList.forEach(s=>{
+    ctx.strokeStyle=s.color;ctx.lineWidth=2;ctx.beginPath();
+    s.points.forEach((pt,i)=>{const x=X(pt.x),y=Y(pt.y);i?ctx.lineTo(x,y):ctx.moveTo(x,y);});
+    ctx.stroke();ctx.fillStyle=s.color;
+    s.points.forEach(pt=>{ctx.beginPath();ctx.arc(X(pt.x),Y(pt.y),3.5,0,7);ctx.fill();});
+    ctx.lineWidth=1;
+  });
+  ctx.strokeStyle="#f59e0b";ctx.setLineDash([5,4]);ctx.beginPath();
+  ctx.moveTo(X(currentN),pad.t);ctx.lineTo(X(currentN),H-pad.b);ctx.stroke();ctx.setLineDash([]);
+}
+let lastResult=null,lastSeries=null;
+function run(){
+  syncOutputs();
+  const{N,prm,seed}=readParams();
+  const trials=Math.min(readParams().trials,Math.max(100,Math.floor(6000000/N)));
+  const res=simulateAverages(N,prm,trials,seed);
+  lastResult=res;
+  const m=claimMoments(prm);
+  $("stPure").textContent=fmt$(purePremium(prm));
+  $("stPrem").textContent=fmt$(loadedPremium(prm));
+  $("stPremD").textContent="附加 "+fmtPct(prm.loading,0);
+  $("stSd1").textContent=fmt$(m.sd);
+  $("stSdAvg").textContent=fmt$(sdOfAverage(N,prm));
+  $("stSdSim").textContent=fmt$(res.sd);
+  $("stSdSimD").textContent=trials.toLocaleString("en-US")+" 年模擬";
+  $("stRuin").textContent=fmtPct(res.ruinProb,res.ruinProb<0.01?3:2);
+  $("stRuin").style.color=res.ruinProb>0.05?"#f87171":(res.ruinProb>0.005?"#f59e0b":"#34d399");
+  $("histNote").textContent="模擬 "+trials.toLocaleString("en-US")+" 年：平均成本中位數 "+fmt$(res.p50)+"，第 95 百分位 "+fmt$(res.p95)+"，最差一年 "+fmt$(res.max)+"；其中 "+res.ruinCount+" 年超過破產門檻。N="+N.toLocaleString("en-US")+" 時，平均成本的相對波動（標準差/期望值）約 "+fmtPct(res.sd/Math.max(1,res.mean),1)+"。";
+  drawHist(res,prm);
+  /* convergence + ruin across N grid; fewer trials for huge N to stay responsive */
+  const gridTrials=Math.min(trials,1200);
+  lastSeries=convergenceSeries(prm,NS_GRID,gridTrials,seed+101);
+  drawLogChart("convCv",[
+    {color:"#38bdf8",points:lastSeries.map(s=>({x:s.N,y:s.theoreticalSd}))},
+    {color:"#34d399",points:lastSeries.map(s=>({x:s.N,y:s.simSd}))}
+  ],N,v=>fmt$(v));
+  drawLogChart("ruinCv",[
+    {color:"#f87171",points:lastSeries.map(s=>({x:s.N,y:Math.max(s.ruinProb,0.5/gridTrials)}))},
+    {color:"#94a3b8",points:lastSeries.map(s=>({x:s.N,y:Math.max(s.ruinApprox,1e-6)}))}
+  ],N,v=>fmtPct(v,v<0.01?2:0));
+  const tb=$("ruinTable").querySelector("tbody");
+  tb.innerHTML=lastSeries.map(s=>"<tr><td>"+s.N.toLocaleString("en-US")+"</td><td>"+fmt$(s.theoreticalSd)+
+    "</td><td>"+fmtPct(s.ruinProb,s.ruinProb<0.01?3:2)+"</td><td>"+fmtPct(s.ruinApprox,s.ruinApprox<0.01?3:2)+"</td></tr>").join("");
+}
+const PRESETS={
+  car:{inN:75,inP:4,inMed:80000,inSig:1.1,inLoad:25,inRes:3000,inShock:0},
+  health:{inN:85,inP:35,inMed:6000,inSig:0.9,inLoad:15,inRes:500,inShock:0},
+  cat:{inN:60,inP:1,inMed:400000,inSig:1.6,inLoad:40,inRes:8000,inShock:3}
+};
+document.querySelectorAll("[data-preset]").forEach(b=>b.addEventListener("click",()=>{
+  const p=PRESETS[b.dataset.preset];if(!p)return;
+  Object.keys(p).forEach(k=>{$(k).value=p[k];});run();
+}));
+["inN","inP","inMed","inSig","inLoad","inRes","inShock","inTrials"].forEach(id=>{
+  $(id).addEventListener("input",syncOutputs);
+  $(id).addEventListener("change",run);
+});
+$("runBtn").addEventListener("click",run);
+run();
+
+window.__app={mulberry32,makeNormal,severityMoments,claimMoments,purePremium,loadedPremium,
+  sdOfAverage,normalCdf,ruinNormalApprox,simulatePool,simulateAverages,convergenceSeries,
+  NS_GRID,readParams,getLastResult:()=>lastResult,getLastSeries:()=>lastSeries,run};
+</script>
+</body>
+</html>
